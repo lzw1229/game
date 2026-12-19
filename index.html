@@ -1,0 +1,398 @@
+```html
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Tactical Range</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{width:100%;height:100%;overflow:hidden;background:#000;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    -webkit-user-select:none;user-select:none;}
+  canvas{display:block;width:100%;height:100%;touch-action:none;}
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:10;}
+  #crosshair{position:absolute;left:50%;top:50%;width:28px;height:28px;transform:translate(-50%,-50%);}
+  #crosshair i{position:absolute;background:rgba(255,255,255,.85);box-shadow:0 0 3px rgba(0,0,0,.9);}
+  #crosshair .h{width:8px;height:2px;top:13px;}
+  #crosshair .v{width:2px;height:8px;left:13px;}
+  #crosshair .l{left:0;} #crosshair .r{right:0;}
+  #crosshair .t{top:0;} #crosshair .b{bottom:0;}
+  #ammo{position:absolute;right:24px;bottom:170px;color:#fff;font-size:20px;font-weight:700;letter-spacing:1px;text-shadow:0 2px 6px rgba(0,0,0,.9);}
+  #ammo small{font-size:13px;opacity:.6;font-weight:400;}
+  #stick{position:absolute;left:28px;bottom:28px;width:130px;height:130px;border-radius:50%;pointer-events:auto;background:radial-gradient(circle,rgba(255,255,255,.10),rgba(255,255,255,.03));border:2px solid rgba(255,255,255,.22);backdrop-filter:blur(4px);}
+  #knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.75),rgba(255,255,255,.25));border:1px solid rgba(255,255,255,.45);box-shadow:0 4px 16px rgba(0,0,0,.5);will-change:transform;}
+  #fire{position:absolute;right:30px;bottom:34px;width:104px;height:104px;border-radius:50%;pointer-events:auto;display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;font-weight:800;letter-spacing:2px;background:radial-gradient(circle at 35% 30%,rgba(255,90,60,.85),rgba(190,30,20,.65));border:2px solid rgba(255,255,255,.35);box-shadow:0 0 24px rgba(255,80,50,.45),0 6px 20px rgba(0,0,0,.55);}
+  #fire:active{transform:scale(.94);box-shadow:0 0 34px rgba(255,110,70,.8);}
+  #hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font-size:14px;letter-spacing:1px;text-align:center;background:rgba(0,0,0,.55);padding:14px 22px;border-radius:12px;line-height:1.7;transition:opacity .5s;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div id="crosshair"><i class="h l"></i><i class="h r"></i><i class="v t"></i><i class="v b"></i></div>
+  <div id="ammo">30 <small>/ 30</small></div>
+  <div id="stick"><div id="knob"></div></div>
+  <div id="fire">FIRE</div>
+  <div id="hint">拖动屏幕瞄准 · 左下摇杆移动<br>右下按钮开火</div>
+</div>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const canvas   = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+renderer.toneMapping       = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.outputColorSpace  = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fa8bd);
+scene.fog        = new THREE.Fog(0x8fa8bd, 55, 210);
+
+const camera = new THREE.PerspectiveCamera(72, innerWidth/innerHeight, 0.05, 400);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+pmrem.dispose();
+
+scene.add(new THREE.HemisphereLight(0xbdd7ee, 0x33302b, 1.1));
+const sun = new THREE.DirectionalLight(0xfff0d5, 3.2);
+sun.position.set(38, 56, 26);
+sun.castShadow = 正确;
+sun.shadow.mapSize.设置(2048, 2048);
+sun.shadow.相机.near = 1; sun.shadow.相机.远 = 160;
+Const D = 48;
+sun.shadow.相机.left = -D; sun.shadow.相机.right = D;
+sun.shadow.相机.top  =  D; sun.shadow.相机.bottom = -D;
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+场景.add(sun);
+
+Const clamp = (v,a,b)=>数学.max(a,数学.最小值(b,v));
+功能 noiseTex(size, base, amp, rx, ry, srgb){
+  Const 没有 = document.createElement('canvas'); 没有.width = 没有.height = size;
+  Const ctx = 没有.getContext('2d'); Const img = ctx.createImageData(size, size); Const d = img.data;
+  Const r0=(base>>16)&255, g0=(base>>8)&255, b0=base&255;
+  为(让 在=0;在<d.长度;在+=4){
+    Const n = (数学.random()-0.5)*2*amp;
+    d[在]=clamp(r0+n,0,255); d[在+1]=clamp(g0+n,0,255); d[在+2]=clamp(b0+n,0,255); d[在+3]=255;
+  }
+  ctx.putImageData(img,0,0);
+  Const t = 新 三.CanvasTexture(没有);
+  t.wrapS = t.wrapT = 三.RepeatWrapping; t.repeat.设置(rx, ry);
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  如果(srgb) t.色彩空间 = 三.SRGBColorSpace;
+  return t;
+}
+Const groundMap   = noiseTex(512, 0x7a7a72, 26, 70, 70, 正确);
+Const groundRough = noiseTex(512, 0xcfcfcf, 45, 70, 70, 假的);
+Const wallMapBase   = noiseTex(512, 0x9a9a94, 16, 1, 1, 正确);
+Const wallRoughBase = noiseTex(512, 0xbfbfbf, 30, 1, 1, 假的);
+
+Const colliders = [], hittables = [], 动力学 = [];
+功能 addStatic(x,y,在, w,h,d, color, rough){
+  Const geo = 新 三.BoxGeometry(w,h,d);
+  Const map  = wallMapBase.克隆();  map.needsUpdate = 正确; map.repeat.设置(w/2.5, h/2.5);
+  Const rmap = wallRoughBase.克隆(); rmap.needsUpdate = 正确; rmap.repeat.设置(w/2.5, h/2.5);
+  Const mat = 新 三.MeshStandardMaterial({color, map, roughnessMap:rmap, roughness: rough ?? 1.0, metalness:0.02});
+  Const 在 = 新 三.网格(geo, mat); 在.位置.设置(x,y,在);
+  在.castShadow = 正确; 在.receiveShadow = 正确; 场景.add(在); hittables.推(在);
+  colliders.推({最小值:新 三.Vector3(x-w/2,y-h/2,在-d/2), max:新 三.Vector3(x+w/2,y+h/2,在+d/2)});
+  return 在;
+}
+功能 addDynamic(x,y,在, s, color){
+  Const geo = 新 三.BoxGeometry(s,s,s);
+  Const map  = wallMapBase.克隆();  map.needsUpdate = 正确; map.repeat.设置(s, s);
+  Const rmap = wallRoughBase.克隆(); rmap.needsUpdate = 正确; rmap.repeat.设置(s, s);
+  Const mat = 新 三.MeshStandardMaterial({color, map, roughnessMap:rmap, roughness:0.85, metalness:0.05});
+  Const 在 = 新 三.网格(geo, mat); 在.位置.设置(x,y,在);
+  在.castShadow = 正确; 在.receiveShadow = 正确; 场景.add(在); hittables.推(在);
+  Const 身体 = {网格:在, Vel:新 三.Vector3(), angVel:新 三.Vector3(), restHeight:s*0.5, 睡觉:正确};
+  在.userdata.身体 = 身体; 动力学.推(身体); return 身体;
+}
+
+Const groundMat = 新 三.MeshStandardMaterial({map:groundMap, roughnessMap:groundRough, roughness:1.0, metalness:0.0});
+Const ground = 新 三.网格(新 三.PlaneGeometry(220,220), groundMat);
+ground.旋转.x = -数学.没有/2; ground.receiveShadow = 正确; 场景.add(ground); hittables.推(ground);
+
+addStatic(  0, 2.5, -32, 68, 5, 1.2, 0x8d8d86);
+addStatic(  0, 2.5,  32, 68, 5, 1.2, 0x8d8d86);
+addStatic(-32, 2.5,   0, 1.2, 5, 68, 0x8d8d86);
+addStatic( 32, 2.5,   0, 1.2, 5, 68, 0x8d8d86);
+addStatic(-9, 1.2, -10,  5, 2.4, 1.4, 0x6f7a85);
+addStatic( 7, 1.2, -13,  1.4, 2.4, 5, 0x6f7a85);
+addStatic( 0, 0.9, -20,  7, 1.8, 1.2, 0x5f6a75);
+addStatic(-16, 1.5, -4,  3, 3.0, 3,   0x67727d);
+addStatic( 15, 1.0, -2,  4, 2.0, 4,   0x6f7a85);
+addStatic(-4, 0.8,  6,   8, 1.6, 1.2, 0x5f6a75);
+addStatic( 12, 1.6, 10,  2, 3.2, 2,   0x67727d);
+addDynamic(-3, 0.5, -8,  1, 0xa8895e);
+addDynamic(-1.4, 0.5, -9, 1, 0xa8895e);
+addDynamic(-2.2, 1.5, -8.6, 1, 0xb99a6e);
+addDynamic( 4, 0.5, -6,  1, 0xa8895e);
+addDynamic( 4.6, 1.5, -6.2, 1, 0xb99a6e);
+addDynamic(-7, 0.5, -16, 1.2, 0x9e8256);
+addDynamic( 9, 0.5, -18, 1.2, 0x9e8256);
+
+Const EYE = 1.70, 重力 = 22, 速度 = 4.6;
+Const 播放器 = {POS:新 三.Vector3(0,0,20), Vel:新 三.Vector3(), 偏航:0, 球场:0, onGround:正确};
+功能 resolveCollisions(){
+  Const R = 0.42, H = 1.75;
+  为(Const b ……的 colliders){
+    如果(播放器.POS.y + H <= b.最小值.y || 播放器.POS.y >= b.max.y) 继续;
+    Const minX=b.最小值.x-R, maxX=b.max.x+R, minZ=b.最小值.在-R, maxZ=b.max.在+R;
+    如果(播放器.POS.x>minX && 播放器.POS.x<maxX && 播放器.POS.在>minZ && 播放器.POS.在<maxZ){
+      Const dl=播放器.POS.x-minX, dr=maxX-播放器.POS.x, db=播放器.POS.在-minZ, df=maxZ-播放器.POS.在;
+      Const m=数学.最小值(dl,dr,db,df);
+      如果(m===dl){ 播放器.POS.x=minX; 播放器.Vel.x=0; }
+      其他 如果(m===dr){ 播放器.POS.x=maxX; 播放器.Vel.x=0; }
+      其他 如果(m===db){ 播放器.POS.在=minZ; 播放器.Vel.在=0; }
+      其他 { 播放器.POS.在=maxZ; 播放器.Vel.在=0; }
+    }
+  }
+}
+
+const input = {move:new THREE.Vector2(), fire:false};
+const stickEl = document.getElementById('stick');
+const knobEl = document.getElementById('knob');
+let stickId = null;
+stickEl.addEventListener('pointerdown', e=>{e.preventDefault(); stickId=e.pointerId; stickEl.setPointerCapture(e.pointerId); updateStick(e);});
+stickEl.addEventListener('pointermove', e=>{if(e.pointerId!==stickId)return; updateStick(e);});
+const endStick = e=>{if(e.pointerId!==stickId)return; stickId=null; knobEl.style.transform='translate(0,0)'; input.move.set(0,0);};
+stickEl.addEventListener('pointerup', endStick);
+stickEl.addEventListener('pointercancel', endStick);
+功能 updateStick(e){
+  Const r=stickEl.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+  让 dx=e.clientX-cx, dy=e.clientY-cy;
+  Const max=r.width*0.34, len=数学.hypot(dx,dy);
+  如果(len>max){dx=dx/len*max; dy=dy/len*max;}
+  knobEl.style.transform=`translate(${dx}px,${dy}px)`;
+  输入.move.设置(dx/max, -dy/max);
+}
+
+让 lookId=null, lastX=0, lastY=0;
+canvas.addEventListener('pointerdown', e=>{
+  如果(lookId!==null)return; lookId=e.pointerId; lastX=e.clientX; lastY=e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e=>{
+  如果(e.pointerId!==lookId)return;
+  Const dx=e.clientX-lastX, dy=e.clientY-lastY;
+  lastX=e.clientX; lastY=e.clientY;
+  播放器.yaw -= dx*0.0026; 播放器.球场 -= dy*0.0026;
+  播放器.球场 = clamp(播放器.球场, -1.45, 1.45);
+});
+Const endLook = e=>{如果(e.pointerId===lookId)lookId=null;};
+canvas.addEventListener('pointerup', endLook);
+canvas.addEventListener('pointercancel', endLook);
+
+Const fireEl = document.getElementById('fire');
+fireEl.addEventListener('pointerdown', e=>{e.preventDefault(); 输入.火=正确;});
+fireEl.addEventListener('pointerup', ()=>{输入.火=假的;});
+fireEl.addEventListener('pointercancel', ()=>{输入.火=假的;});
+fireEl.addEventListener('pointerleave', ()=>{输入.火=假的;});
+
+Const keys={};
+addEventListener('keydown', e=>{keys[e.code]=正确;});
+addEventListener('keyup', e=>{keys[e.code]=假的;});
+
+让 actx=null;
+功能 ensureAudio(){
+  如果(!actx){try{actx=新 (window.AudioContext||window.webkitAudioContext)();}catch(e){return;}}
+  如果(actx.state==='suspended') actx.resume();
+}
+addEventListener('pointerdown', ensureAudio, {once:假的});
+让 cachedBuf=null;
+功能 播放快照(){
+  如果(!actx)return;
+  如果(!cachedBuf){
+    Const len=数学.floor(actx.sampleRate*0.16);
+    cachedBuf=actx.createBuffer(1,len,actx.sampleRate);
+    Const d=cachedBuf.getChannelData(0);
+    为(让 在=0;在<len;在++){Const t=在/len; d[在]=(数学.random()*2-1)*数学.pow(1-t,4);}
+  }
+  Const t=actx.currentTime;
+  Const src=actx.createBufferSource(); src.buffer=cachedBuf;
+  Const lp=actx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=2200;
+  Const g=actx.createGain(); g.gain.setValueAtTime(0.34,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.16);
+  src.connect(lp).connect(g).connect(actx.destination); src.start(t);
+  Const osc=actx.createOscillator(); osc.type='sine';
+  osc.frequency.setValueAtTime(120,t); osc.frequency.exponentialRampToValueAtTime(40,t+0.1);
+  Const og=actx.createGain(); og.gain.setValueAtTime(0.25,t); og.gain.exponentialRampToValueAtTime(0.001,t+0.12);
+  osc.connect(og).connect(actx.destination); osc.start(t); osc.stop(t+0.13);
+}
+
+Const 武器={没有:30, magSize:30, 火率:0.095, 冷却时间:0, 传播:0.010, 反冲俯仰:0, 反冲Yaw:0, 重新加载:假的, reloadT:0};
+
+Const gunGroup=新 三.Group();
+gunGroup.位置.设置(0.24,-0.24,-0.52);
+相机.add(gunGroup);
+Const gunMetal=新 三.MeshStandardMaterial({color:0x24272b, roughness:0.42, metalness:0.88});
+Const gunPolymer=新 三.MeshStandardMaterial({color:0x14161a, roughness:0.75, metalness:0.15});
+功能 part(geo,mat,x,y,在,rx,ry,rz){
+  Const 在=新 三.网格(geo,mat); 在.位置.设置(x,y,在);
+  如果(rx||ry||rz)在.旋转.设置(rx||0,ry||0,rz||0);
+  gunGroup.添加(在); return 在;
+}
+part(新 三.BoxGeometry(0.055,0.075,0.42), gunMetal, 0,0,-0.08);
+part(新 三.CylinderGeometry(0.011,0.011,0.34,10), gunMetal, 0,0.012,-0.36, 数学.没有/2);
+part(新 三.BoxGeometry(0.048,0.048,0.24), gunPolymer, 0,-0.004,-0.30);
+part(新 三.BoxGeometry(0.038,0.15,0.062), gunPolymer, 0,-0.10,-0.06, 0.16);
+part(新 三.BoxGeometry(0.036,0.12,0.05), gunPolymer, 0,-0.09,0.08, -0.28);
+part(新 三.BoxGeometry(0.012,0.03,0.01), gunMetal, 0,0.062,0.03);
+part(新 三.BoxGeometry(0.012,0.03,0.01), gunMetal, 0,0.062,-0.22);
+
+Const flashTex=(()=>{
+  Const 没有=document.createElement('canvas'); 没有.width=没有.height=128;
+  Const ctx=没有.getContext('2d');
+  Const g=ctx.createRadialGradient(64,64,0,64,64,64);
+  g.addColorStop(0,'rgba(255,250,220,1)');
+  g.addColorStop(0.35,'rgba(255,190,90,0.85)');
+  g.addColorStop(1,'rgba(255,120,30,0)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,128,128);
+  Const t=新 三.CanvasTexture(没有); t.色彩空间=三.SRGBColorSpace; return t;
+})();
+Const flashSprite=新 三.雪碧(新 三.SpriteMaterial({map:flashTex,transparent:正确,blending:三.AdditiveBlending,depthWrite:假的}));
+flashSprite.位置.设置(0,0.012,-0.55); flashSprite.规模.setScalar(0.001); gunGroup.添加(flashSprite);
+
+Const 枪口灯=新 三.点光源(0xffb060,0,8,2);
+枪口灯.位置.设置(0.24,-0.22,-0.7); 相机.添加(枪口灯);
+让 flashT=0;
+
+Const 项目符号=[], 射线投射器=新 三.Raycaster();
+Const tracerGeo=新 三.CylinderGeometry(0.008,0.008,1,4);
+tracerGeo.rotateX(数学.没有/2); tracerGeo.翻译(0,0,0.5);
+Const tracerMat=新 三.MeshBasicMaterial({color:0xffdd88,transparent:正确,opacity:0.75,blending:三.AdditiveBlending,depthWrite:假的});
+Const bullet_SPEED=190;
+
+功能 spawnBullet(起源,Dir){
+  Const 网格=新 三.网格(tracerGeo,tracerMat);
+  网格.位置.复制(起源); 网格.规模.在=2.2; 场景.添加(网格);
+  项目符号.推({POS:起源.克隆(), Vel:Dir.克隆().multiplyScalar(bullet_SPEED), 生活:2.5, 示踪剂:网格});
+}
+功能 removeBullet(在){ 场景.移除(项目符号[在].示踪剂); 项目符号.splice(在,1); }
+
+Const 火花=[], sparkGeo=新 三.球体几何(0.018,4,4), sparkMat=新 三.MeshBasicMaterial({color:0xffcc66});
+功能 产卵火花(point,正常,数数=5){
+  为(让 在=0;在<数数;在++){
+    Const 在=新 三.网格(sparkGeo,sparkMat); 在.位置.复制(point); 场景.添加(在);
+    Const v=正常.克隆().multiplyScalar(1.5+数学.random()*3)
+      .添加(新 三.Vector3((数学.random()-0.5)*3,(数学.random()-0.5)*3,(数学.random()-0.5)*3));
+    火花.推({网格:在, Vel:v, 生活:0.35+数学.random()*0.25});
+  }
+}
+
+功能 射击(){
+  Const Dir=新 三.Vector3(0,0,-1).应用四元数(相机.quaternion);
+  Const sp=武器.传播;
+  Dir.x+=(数学.random()-0.5)*sp*2; Dir.y+=(数学.random()-0.5)*sp*2; Dir.在+=(数学.random()-0.5)*sp*2;
+  Dir.正常化();
+  Const 起源=相机.位置.克隆().addScaledVector(Dir,0.65);
+  spawnBullet(起源,Dir);
+  武器.反冲俯仰+=0.014+数学.random()*0.008;
+  武器.反冲Yaw+=(数学.random()-0.5)*0.007;
+  武器.传播=数学.最小值(武器.传播+0.0012,0.035);
+  flashT=0.055; flashSprite.规模.setScalar(0.22+数学.random()*0.14);
+  flashSprite.material.旋转=数学.random()*数学.没有;
+  枪口灯.强度=6;
+  播放快照();
+}
+
+功能 onhit(打击){
+  产卵火花(打击.point, 打击.脸 ? 打击.脸.正常 : 新 三.Vector3(0,1,0));
+  Const 身体=打击.对象.userdata.身体;
+  如果(身体){
+    Const Dir=新 三.Vector3(0,0,-1).应用四元数(相机.quaternion).正常化();
+    身体.Vel.addScaledVector(Dir,3.4); 身体.Vel.y+=1.1;
+    身体.angVel.添加(新 三.Vector3((数学.random()-0.5)*8,(数学.random()-0.5)*8,(数学.random()-0.5)*8));
+    身体.睡觉=假的;
+  }
+}
+
+让 bobT=0;
+功能 updatePlayer(DT){
+  如果(键['KeyW'])输入.移动.y=1;
+  如果(键['KeyS'])输入.移动.y=-1;
+  如果(键['KeyA'])输入.移动.x=-1;
+  如果(键['KeyD'])输入.移动.x=1;
+  Const fwd=新 三.Vector3(-数学.罪恶(播放器.偏航),0,-数学.Cos(播放器.偏航));
+  Const 正确的=新 三.Vector3(数学.Cos(播放器.偏航),0,-数学.罪恶(播放器.偏航));
+  Const 希望=新 三.Vector3().addScaledVector(正确的,输入.移动.x).addScaledVector(fwd,输入.移动.y);
+  如果(希望.lengthSq()>1)希望.正常化();
+  希望.multiplyScalar(速度);
+  Const Accel=播放器.onGround?14:3.5, k=数学.最小值(1,Accel*DT);
+  播放器.Vel.x+=(希望.x-播放器.Vel.x)*k; 播放器.Vel.在+=(希望.在-播放器.Vel.在)*k;
+  播放器.Vel.y-=重力*DT;
+  播放器.POS.x+=播放器.Vel.x*DT; 播放器.POS.在+=播放器.Vel.在*DT; 播放器.POS.y+=播放器.Vel.y*DT;
+  如果(播放器.POS.y<=0){播放器.POS.y=0; 播放器.Vel.y=0; 播放器.onGround=正确;} 其他 播放器.onGround=假的;
+  resolveCollisions();
+  Const speed2D=数学.hypot(播放器.Vel.x,播放器.Vel.在);
+  bobT+=DT*speed2D*2.2;
+  Const 鲍勃=播放器.onGround?数学.罪恶(bobT)*0.022*数学.最小值(speed2D/速度,1):0;
+  相机.位置.设置(播放器.POS.x, 播放器.POS.y+EYE+鲍勃, 播放器.POS.在);
+  相机.旋转.设置(播放器.球场+武器.反冲俯仰, 播放器.偏航+武器.反冲Yaw, 0);
+}
+
+功能 更新武器(DT){
+  武器.冷却时间-=DT;
+  Const Rec=数学.最小值(1,9*DT);
+  武器.反冲俯仰-=武器.反冲俯仰*Rec; 武器.反冲Yaw-=武器.反冲Yaw*Rec;
+  武器.传播-=武器.传播*数学.最小值(1,3*DT);
+  如果(武器.重新加载){ 武器.reloadT-=DT; 如果(武器.reloadT<=0){武器.重新加载=假的; 武器.没有=武器.magSize; updateHUD();} }
+  其他 如果(武器.没有<=0){ 武器.重新加载=正确; 武器.reloadT=1.7; updateHUD(); }
+  如果(输入.火 && 武器.冷却时间<=0 && 武器.没有>0 && !武器.重新加载){
+    武器.冷却时间=武器.火率; 武器.没有--; 射击(); updateHUD();
+  }
+  如果(flashT>0){ flashT-=DT; 如果(flashT<=0){flashSprite.规模.setScalar(0.001); 枪口灯.强度=0;} }
+  Const 摇摆=数学.罪恶(性能.现在()*0.0016)*0.004;
+  gunGroup.位置.x=0.24+摇摆;
+  gunGroup.位置.y=-0.24+数学.Cos(性能.现在()*0.0021)*0.003;
+  gunGroup.位置.在=-0.52+武器.反冲俯仰*1.6;
+  gunGroup.旋转.x=武器.反冲俯仰*2.2;
+}
+
+功能 updateBullets(DT){
+  为(让 在=项目符号.长度-1;在>=0;在--){
+    Const b=项目符号[在], 速度=b.Vel.长度();
+如果(速度<0.001){removeBullet(在)；continue；}如果(速度<0.001){removeBullet(在); 继续;}
+Const Dir=在.Vel.克隆().ormalize()，dist=速度*dt；Const Dir=b.Vel.克隆().正常化(), Dist=速度*DT;
+雷卡斯特.设置{b.POS,Dir};雷卡斯特.远=Dist;射线投射器.设置(b.POS,Dir); 射线投射器.远=Dist;
+Const 点击量=射线投射器.intersectObjects(hittables，false)；常数点击量=射线投射器.intersectObjects(hittables,假的);
+如果(点击量.长度>0){onhit(点击量[0])；removeBullet(在)；continue；}如果(点击量.长度>0){ onhit(点击量[0]); removeBullet(在); 继续; }
+b.POS.addScaledVector(Dir，dist)；b.Vel.y-=9.8*dt；b.生活-=dt；b.POS.addScaledVector(Dir,Dist); b.Vel.y-=9.8*DT; b.生活-=DT;
+如果(b.生活<=0){removeBullet(在)；continue；}如果(b.生活<=0){removeBullet(在); 继续;}
+b.跟踪.位置.复制(b.POS)；b.示踪剂.位置.复制(b.POS);
+    b.示踪剂.看(b.POS.x+Dir.x, b.POS.y+Dir.y, b.POS.在+Dir.在);b.示踪剂.看(b.POS.x+Dir.x, b.POS.y+Dir.y, b.POS.在+Dir.在);
+  }
+}
+
+功能 updateDynamics(DT){
+  为(Const d ……的 动力学){
+    如果(d.睡觉)继续;
+    d.Vel.y-=9.8*DT;
+    d.网格.位置.addScaledVector(d.Vel,DT);
+    如果(d.网格.位置.y<d.restHeight){
+      d.网格.位置.y=d.restHeight; d.Vel.y*=-0.22; d.Vel.x*=0.74; d.Vel.在*=0.74; d.angVel.multiplyScalar(0.68);
+    }
+    Const Ang=d.angVel.长度();
+    如果(Ang>0.0005){
+      Const 轴=d.angVel.克隆().正常化();
+      Const q=新 三.四元数().设置一个从AxisAngle(轴,Ang*DT);
+      d.网格.quaternion.premultiply(q);
+    }
+    如果(d.Vel.lengthSq()<0.02 && 数学.防抱死制动系统(d.网格.位置.y-d.restHeight)<0.01 && Ang<0.06){
+      d.睡觉=正确; d.Vel.设置(0,0,0); d.angVel.设置
